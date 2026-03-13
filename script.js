@@ -8,7 +8,9 @@ function saveState() {
         submittedMatchesA,
         submittedMatchesB,
         knockoutMatches,
-        currentRound
+        currentRound,
+        submittedKnockoutMatches,
+        knockoutRoundStage
     };
     localStorage.setItem('tournamentState', JSON.stringify(state));
     console.log("state saved");
@@ -28,6 +30,8 @@ function loadState() {
         submittedMatchesB = state.submittedMatchesB || 0;
         knockoutMatches = state.knockoutMatches || [];
         currentRound = state.currentRound || 0;
+        submittedKnockoutMatches = state.submittedKnockoutMatches || 0;
+        knockoutRoundStage = state.knockoutRoundStage || 'quarterfinals';
     }
     updateUI();
 }
@@ -60,12 +64,15 @@ let submittedMatchesA = 0;
 let submittedMatchesB = 0;
 let knockoutMatches = [];
 let currentRound = 0; // 0: quarters, 1: semis, 2: final, 3: bronze
+let submittedKnockoutMatches = 0;
+let knockoutRoundStage = 'quarterfinals'; // quarterfinals, semifinals, finals, bronze
 
 if (document.getElementById('add-player-btn')) document.getElementById('add-player-btn').addEventListener('click', addPlayers);
 if (document.getElementById('generate-groups-btn')) document.getElementById('generate-groups-btn').addEventListener('click', generateGroups);
 if (document.getElementById('generate-knockout-btn')) document.getElementById('generate-knockout-btn').addEventListener('click', generateKnockout);
 if (document.getElementById('wipe-data-btn')) document.getElementById('wipe-data-btn').addEventListener('click', wipeData);
 if (document.getElementById('confirm-knockout-btn')) document.getElementById('confirm-knockout-btn').addEventListener('click', generateKnockout);
+if (document.getElementById('proceed-next-round-btn')) document.getElementById('proceed-next-round-btn').addEventListener('click', proceedToNextRound);
 
 // Tab switching
 document.querySelectorAll('.tab-button').forEach(button => {
@@ -151,6 +158,8 @@ function wipeData() {
     submittedMatchesB = 0;
     knockoutMatches = [];
     currentRound = 0;
+    submittedKnockoutMatches = 0;
+    knockoutRoundStage = 'quarterfinals';
     
     // Hide groups section
     document.getElementById('groups').style.display = 'none';
@@ -169,6 +178,19 @@ function wipeData() {
     if (readyMsg) {
         readyMsg.textContent = 'Complete all matches to proceed to playoffs';
         readyMsg.style.color = '#666';
+    }
+    
+    // Reset knockout confirmation button
+    const proceedBtn = document.getElementById('proceed-next-round-btn');
+    const knockoutMsg = document.getElementById('knockout-ready-message');
+    if (proceedBtn) {
+        proceedBtn.disabled = true;
+        proceedBtn.style.cursor = 'not-allowed';
+        proceedBtn.style.backgroundColor = '#ccc';
+    }
+    if (knockoutMsg) {
+        knockoutMsg.textContent = 'Complete all matches in this round';
+        knockoutMsg.style.color = '#666';
     }
     
     // Update UI
@@ -223,6 +245,22 @@ function generateGroups() {
         readyMsg.textContent = 'Complete all matches to proceed to playoffs';
         readyMsg.style.color = '#666';
     }
+    
+    // Reset knockout variables
+    submittedKnockoutMatches = 0;
+    knockoutRoundStage = 'quarterfinals';
+    const proceedBtn = document.getElementById('proceed-next-round-btn');
+    const knockoutMsg = document.getElementById('knockout-ready-message');
+    if (proceedBtn) {
+        proceedBtn.disabled = true;
+        proceedBtn.style.cursor = 'not-allowed';
+        proceedBtn.style.backgroundColor = '#ccc';
+    }
+    if (knockoutMsg) {
+        knockoutMsg.textContent = 'Complete all matches in this round';
+        knockoutMsg.style.color = '#666';
+    }
+    
     // Shuffle players
     for (let i = players.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -537,14 +575,32 @@ function displayRound(roundId, matches, containerId) {
     matches.forEach((match, index) => {
         const matchDiv = document.createElement('div');
         matchDiv.className = 'match';
-        matchDiv.innerHTML = `
-            <span>${match.player1.name} vs ${match.player2.name}</span>
-            <input type="number" class="score-input" placeholder="${match.player1.name} score" min="0">
-            <input type="number" class="score-input" placeholder="${match.player2.name} score" min="0">
-            <label><input type="checkbox" class="overtime-check"> Overtime</label>
-            <button class="submit-knockout">Submit</button>
-        `;
-        matchDiv.querySelector('.submit-knockout').addEventListener('click', () => submitKnockoutMatch(match, matchDiv, roundId, index));
+        
+        if (match.winner) {
+            // Match already submitted - show result with Edit button
+            const score1 = match.score1 || 0;
+            const score2 = match.score2 || 0;
+            matchDiv.innerHTML = `
+                <span>${match.player1.name} ${score1} - ${score2} ${match.player2.name} - Winner: ${match.winner.name}${match.overtime ? ' (Overtime)' : ''}</span>
+                <button class="edit-knockout-btn">Edit</button>
+            `;
+            matchDiv.classList.add('completed');
+            matchDiv.querySelector('.edit-knockout-btn').addEventListener('click', () => startEditKnockoutMatch(match, matchDiv, roundId, index));
+        } else {
+            // Match not played yet - show input fields
+            matchDiv.innerHTML = `
+                <span>${match.player1.name} vs ${match.player2.name}</span>
+                <div class="score-inputs">
+                <input type="number" class="score-input" placeholder="${match.player1.name} score" min="0">
+                <input type="number" class="score-input" placeholder="${match.player2.name} score" min="0">
+                </div>
+                <div class="overtime-container">
+                <label><input type="checkbox" class="overtime-check"> Overtime</label>
+                <button class="submit-knockout">Submit</button>
+                </div>
+            `;
+            matchDiv.querySelector('.submit-knockout').addEventListener('click', () => submitKnockoutMatch(match, matchDiv, roundId, index));
+        }
         container.appendChild(matchDiv);
     });
 }
@@ -581,42 +637,126 @@ function submitKnockoutMatch(match, matchDiv, roundId, index) {
     match.player2.conceded += score1;
     match.player2.gd = match.player2.goals - match.player2.conceded;
 
-    // Update display to show winner
-    matchDiv.innerHTML = `<span>${match.player1.name} ${score1} - ${score2} ${match.player2.name} - Winner: ${match.winner.name}${match.overtime ? ' (Overtime)' : ''}</span>`;
+    // Update display to show winner with Edit button
+    matchDiv.innerHTML = `<span>${match.player1.name} ${score1} - ${score2} ${match.player2.name} - Winner: ${match.winner.name}${match.overtime ? ' (Overtime)' : ''}</span>
+                          <button class="edit-knockout-btn">Edit</button>`;
     matchDiv.classList.add('completed');
+    matchDiv.querySelector('.edit-knockout-btn').addEventListener('click', () => startEditKnockoutMatch(match, matchDiv, roundId, index));
+    
+    // Track submission and check if all matches in this round are done
+    submittedKnockoutMatches++;
     checkRoundComplete(roundId);
+    saveState();
 }
 
 function checkRoundComplete(roundId) {
     if (roundId === 'quarterfinals') {
         const allSubmitted = knockoutMatches.every(m => m.winner);
         if (allSubmitted) {
-            const winners = knockoutMatches.map(m => m.winner);
-            const losers = knockoutMatches.map(m => m.winner === m.player1 ? m.player2 : m.player1);
-            const semis = [
-                { player1: winners[0], player2: winners[3], winner: null, overtime: false },
-                { player1: winners[1], player2: winners[2], winner: null, overtime: false }
-            ];
-            knockoutMatches = semis;
-            document.getElementById('semifinals').style.display = 'block';
-            displayRound('semifinals', semis, 'semifinals-matches');
+            // Enable the proceed button
+            const proceedBtn = document.getElementById('proceed-next-round-btn');
+            const knockoutMsg = document.getElementById('knockout-ready-message');
+            if (proceedBtn) {
+                proceedBtn.disabled = false;
+                proceedBtn.style.cursor = 'pointer';
+                proceedBtn.style.backgroundColor = '#28a745';
+            }
+            if (knockoutMsg) {
+                knockoutMsg.textContent = 'All quarterfinal matches completed! Ready to proceed to semifinals?';
+                knockoutMsg.style.color = 'green';
+            }
         }
     } else if (roundId === 'semifinals') {
         const allSubmitted = knockoutMatches.every(m => m.winner);
         if (allSubmitted) {
-            const winners = knockoutMatches.map(m => m.winner);
-            const losers = knockoutMatches.map(m => m.winner === m.player1 ? m.player2 : m.player1);
-            const final = { player1: winners[0], player2: winners[1], winner: null, overtime: false };
-            const bronze = { player1: losers[0], player2: losers[1], winner: null, overtime: false };
-            knockoutMatches = [final];
-            document.getElementById('finals').style.display = 'block';
-            displayRound('finals', [final], 'final-match');
-            document.getElementById('bronze').style.display = 'block';
-            displayRound('bronze', [bronze], 'bronze-match');
+            // Enable the proceed button
+            const proceedBtn = document.getElementById('proceed-next-round-btn');
+            const knockoutMsg = document.getElementById('knockout-ready-message');
+            if (proceedBtn) {
+                proceedBtn.disabled = false;
+                proceedBtn.style.cursor = 'pointer';
+                proceedBtn.style.backgroundColor = '#28a745';
+            }
+            if (knockoutMsg) {
+                knockoutMsg.textContent = 'All semifinal matches completed! Ready to proceed to finals?';
+                knockoutMsg.style.color = 'green';
+            }
         }
     } else if (roundId === 'finals' || roundId === 'bronze') {
-        // Could add final winner display
-        alert(`Winner: ${knockoutMatches[0].winner.name}`);
+        const allSubmitted = knockoutMatches.every(m => m.winner);
+        if (allSubmitted) {
+            const proceedBtn = document.getElementById('proceed-next-round-btn');
+            const knockoutMsg = document.getElementById('knockout-ready-message');
+            if (proceedBtn) {
+                proceedBtn.disabled = true;
+                proceedBtn.style.cursor = 'not-allowed';
+                proceedBtn.style.backgroundColor = '#ccc';
+            }
+            if (knockoutMsg) {
+                knockoutMsg.textContent = 'Tournament Complete!';
+                knockoutMsg.style.color = 'green';
+            }
+        }
+    }
+}
+
+function proceedToNextRound() {
+    if (knockoutRoundStage === 'quarterfinals') {
+        const winners = knockoutMatches.map(m => m.winner);
+        const losers = knockoutMatches.map(m => m.winner === m.player1 ? m.player2 : m.player1);
+        const semis = [
+            { player1: winners[0], player2: winners[3], winner: null, overtime: false },
+            { player1: winners[1], player2: winners[2], winner: null, overtime: false }
+        ];
+        knockoutMatches = semis;
+        knockoutRoundStage = 'semifinals';
+        submittedKnockoutMatches = 0;
+        
+        // Reset proceed button
+        const proceedBtn = document.getElementById('proceed-next-round-btn');
+        const knockoutMsg = document.getElementById('knockout-ready-message');
+        if (proceedBtn) {
+            proceedBtn.disabled = true;
+            proceedBtn.style.cursor = 'not-allowed';
+            proceedBtn.style.backgroundColor = '#ccc';
+        }
+        if (knockoutMsg) {
+            knockoutMsg.textContent = 'Complete all matches in this round';
+            knockoutMsg.style.color = '#666';
+        }
+        
+        document.getElementById('semifinals').style.display = 'block';
+        displayRound('semifinals', semis, 'semifinals-matches');
+        saveState();
+    } else if (knockoutRoundStage === 'semifinals') {
+        const winners = knockoutMatches.map(m => m.winner);
+        const losers = knockoutMatches.map(m => m.winner === m.player1 ? m.player2 : m.player1);
+        const final = { player1: winners[0], player2: winners[1], winner: null, overtime: false };
+        const bronze = { player1: losers[0], player2: losers[1], winner: null, overtime: false };
+        
+        // Store finals and bronze for later
+        knockoutMatches = [final, bronze];
+        knockoutRoundStage = 'finals';
+        submittedKnockoutMatches = 0;
+        
+        // Reset proceed button
+        const proceedBtn = document.getElementById('proceed-next-round-btn');
+        const knockoutMsg = document.getElementById('knockout-ready-message');
+        if (proceedBtn) {
+            proceedBtn.disabled = true;
+            proceedBtn.style.cursor = 'not-allowed';
+            proceedBtn.style.backgroundColor = '#ccc';
+        }
+        if (knockoutMsg) {
+            knockoutMsg.textContent = 'Complete all matches in this round';
+            knockoutMsg.style.color = '#666';
+        }
+        
+        document.getElementById('finals').style.display = 'block';
+        document.getElementById('bronze').style.display = 'block';
+        displayRound('finals', [final], 'final-match');
+        displayRound('bronze', [bronze], 'bronze-match');
+        saveState();
     }
 }
 
@@ -727,5 +867,94 @@ function submitEditedMatch(match, matchDiv, groupName, oldScore1, oldScore2, old
     const tbodyId = groupName === 'A' ? 'leaderboard-a-side-body' : 'leaderboard-b-side-body';
     updateLeaderboard(group, tbodyId);
 
+    saveState();
+}
+
+function startEditKnockoutMatch(match, matchDiv, roundId, index) {
+    const score1 = match.score1 || 0;
+    const score2 = match.score2 || 0;
+    
+    matchDiv.innerHTML = `
+        <span>${match.player1.name} vs ${match.player2.name}</span>
+        <div class="score-inputs">
+        <input type="number" class="score-input" placeholder="${match.player1.name} score" min="0" value="${score1}">
+        <input type="number" class="score-input" placeholder="${match.player2.name} score" min="0" value="${score2}">
+        </div>
+        <div class="overtime-container">
+        <label><input type="checkbox" class="overtime-check" ${match.overtime ? 'checked' : ''}> Overtime</label>
+        <button class="save-edit-knockout">Save</button>
+        <button class="cancel-edit-knockout">Cancel</button>
+        </div>
+    `;
+    matchDiv.classList.remove('completed');
+    
+    const oldScore1 = score1;
+    const oldScore2 = score2;
+    const oldOvertime = match.overtime;
+    
+    matchDiv.querySelector('.save-edit-knockout').addEventListener('click', () => 
+        submitEditedKnockoutMatch(match, matchDiv, roundId, index, oldScore1, oldScore2, oldOvertime)
+    );
+    
+    matchDiv.querySelector('.cancel-edit-knockout').addEventListener('click', () => {
+        // Rebuild the completed match display
+        displayRound(roundId, knockoutMatches, 
+            roundId === 'quarterfinals' ? 'quarterfinals-matches' :
+            roundId === 'semifinals' ? 'semifinals-matches' :
+            roundId === 'finals' ? 'final-match' : 'bronze-match'
+        );
+    });
+}
+
+function submitEditedKnockoutMatch(match, matchDiv, roundId, index, oldScore1, oldScore2, oldOvertime) {
+    const inputs = matchDiv.querySelectorAll('.score-input');
+    const newScore1 = parseInt(inputs[0].value) || 0;
+    const newScore2 = parseInt(inputs[1].value) || 0;
+    if (newScore1 < 0 || newScore2 < 0) {
+        alert('Scores cannot be negative.');
+        return;
+    }
+    const newOvertime = matchDiv.querySelector('.overtime-check').checked;
+
+    // Validation
+    if (newOvertime) {
+        if (Math.abs(newScore1 - newScore2) !== 1) {
+            alert('Overtime games must have a score difference of exactly 1.');
+            return;
+        }
+    } else {
+        if (newScore1 === newScore2) {
+            alert('Games cannot end in a draw. Check overtime if needed.');
+            return;
+        }
+    }
+
+    // Undo old stats
+    match.player1.goals -= oldScore1;
+    match.player1.conceded -= oldScore2;
+    match.player2.goals -= oldScore2;
+    match.player2.conceded -= oldScore1;
+
+    // Apply new stats
+    match.score1 = newScore1;
+    match.score2 = newScore2;
+    match.overtime = newOvertime;
+    match.winner = newScore1 > newScore2 ? match.player1 : match.player2;
+
+    match.player1.goals += newScore1;
+    match.player1.conceded += newScore2;
+    match.player1.gd = match.player1.goals - match.player1.conceded;
+
+    match.player2.goals += newScore2;
+    match.player2.conceded += newScore1;
+    match.player2.gd = match.player2.goals - match.player2.conceded;
+
+    // Update display
+    matchDiv.innerHTML = `<span>${match.player1.name} ${newScore1} - ${newScore2} ${match.player2.name} - Winner: ${match.winner.name}${newOvertime ? ' (Overtime)' : ''}</span>
+        <button class="edit-knockout-btn">Edit</button>`;
+    matchDiv.classList.add('completed');
+    matchDiv.querySelector('.edit-knockout-btn').addEventListener('click', () => startEditKnockoutMatch(match, matchDiv, roundId, index));
+
+    checkRoundComplete(roundId);
     saveState();
 }
