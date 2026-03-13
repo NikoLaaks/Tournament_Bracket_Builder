@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tournament System</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <h1>Tournament System</h1>
+    
+    <div class="tabs">
+        <button class="tab-button active" data-tab="tab1">Setup</button>
+        <button class="tab-button" data-tab="tab2">Round Robin</button>
+        <button class="tab-button" data-tab="tab3">Playoffs</button>
+    </div>
+    
+    <div id="tab1" class="tab-content active">
+        <section id="add-players">
+            <div id="player-input">
+                <h2>Add Players</h2>
+                <textarea id="player-names" placeholder="Enter player names, one per line"></textarea>
+                <button id="add-player-btn">Add Players</button>
+                <p id="player-count">Total players: 0</p>
+            </div>
+            <div id="player-list-container">
+                <h2>Player List</h2>
+                <ul id="player-list"></ul>
+            </div>
+            
+        </section>
+        
+        <section id="groups" style="display: none;">
+            <h2>Groups</h2>
+            <button id="generate-groups-btn">Generate Groups</button>
+            <button id="wipe-data-btn" style="background-color: #dc3545; color: white;">Wipe All Data</button>
+            <div id="group-display">
+                <div id="group-a">
+                    <h3>Group A</h3>
+                    <ul id="group-a-list"></ul>
+                </div>
+                <div id="group-b">
+                    <h3>Group B</h3>
+                    <ul id="group-b-list"></ul>
+                </div>
+            </div>
+        </section>
+    </div>
+    
+    <div id="tab2" class="tab-content">
+        <p class="message" id="tab2-message"></p>
+        <section id="round-robin">
+            <h2>Round Robin</h2>
+            <div id="group-display-tab2" style="display: none;">
+                <div id="group-a-tab2">
+                    <h3>Group A</h3>
+                    <ul id="group-a-list-tab2"></ul>
+                </div>
+                <div id="group-b-tab2">
+                    <h3>Group B</h3>
+                    <ul id="group-b-list-tab2"></ul>
+                </div>
+            </div>
+            <div id="matches-display">
+                <div class="group-container">
+
+                    
+
+                    <div id="leaderboard-a-side">
+                        <h3>Group A Leaderboard</h3>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Player</th>
+                                    <th>Points</th>
+                                    <th>Goals</th>
+                                    <th>GD</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboard-a-side-body"></tbody>
+                        </table>
+                    </div>
+                    <div id="leaderboard-b-side">
+                        <h3>Group B Leaderboard</h3>
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Player</th>
+                                    <th>Points</th>
+                                    <th>Goals</th>
+                                    <th>GD</th>
+                        </table>
+                    </div>
+
+                </div>
+                <div class="group-container">
+                    <div id="group-a-matches">
+                        <h3>Group A Matches</h3>
+                        <div id="group-a-matches-list"></div>
+                    </div>
+
+                    <div id="group-b-matches">
+                        <h3>Group B Matches</h3>
+                        <div id="group-b-matches-list"></div>
+                    </div>
+
+                    
+                </div>
+                <div id="confirm-knockout-section" style="margin-top: 20px; text-align: center;">
+                    <p id="ready-message" style="font-weight: bold; color: #666;">Complete all matches to proceed to playoffs</p>
+                    <button id="confirm-knockout-btn" style="padding: 10px 20px; font-size: 16px; background-color: #28a745; color: white; cursor: pointer;" disabled>Generate Playoffs</button>
+                </div>
+            </div>
+        </section>
+    </div>
+    
+    <div id="tab3" class="tab-content">
+        <p class="message" id="tab3-message"></p>
+        <section id="knockout">
+            <h2>Knockout Rounds</h2>
+            <div id="quarterfinals" class="round">
+                <h3>Quarterfinals</h3>
+                <div id="quarterfinals-matches"></div>
+            </div>
+            <div id="semifinals" class="round" style="display: none;">
+                <h3>Semifinals</h3>
+                <div id="semifinals-matches"></div>
+            </div>
+            <div id="finals" class="round" style="display: none;">
+                <h3>Final</h3>
+                <div id="final-match"></div>
+            </div>
+            <div id="bronze" class="round" style="display: none;">
+                <h3>Bronze Match</h3>
+                <div id="bronze-match"></div>
+            </div>
+        </section>
+    </div>
+    
+    <script src="script.js"></script>
+</body>
+</html>
